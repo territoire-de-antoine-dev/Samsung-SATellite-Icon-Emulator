@@ -1,0 +1,12 @@
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:labelFor="@+id/family" android:text="@string/family_label" android:textAppearance="?android:attr/textAppearanceMedium"/>
+    <Spinner android:id="@id/family" android:layout_width="match_parent" android:layout_height="48dp"
+        android:entries="@array/icon_families" android:spinnerMode="dropdown" android:saveEnabled="false"/>
+    <TextView android:id="@+id/signal_label" android:labelFor="@+id/signal_level" android:layout_marginTop="12dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="?android:attr/textAppearanceMedium"/>
+    <SeekBar android:id="@id/signal_level" android:layout_width="match_parent" android:layout_height="48dp"
+        android:saveEnabled="false" android:max="4" style="?android:attr/seekBarStyle"/>
+    <Switch android:id="@+id/always_sat_switch" android:text="@string/always_sat" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:minHeight="48dp" android:switchPadding="12dp" android:saveEnabled="false"/>
+</merge>

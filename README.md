@@ -1,6 +1,8 @@
-# Samsung SATellite Icon Emulolator 🛰️
+# Samsung SATIconEmul’ 🛰️
 
 **Français** · [English](#english)
+
+**[Télécharger l’APK 2.5.2 / Download APK 2.5.2](https://github.com/territoire-de-antoine-dev/Samsung-SATellite-Icon-Emulator/releases/download/v2.5.2/Samsung-SATIconEmul-v2.5.2.apk)** · [Notes de version / Release notes](https://github.com/territoire-de-antoine-dev/Samsung-SATellite-Icon-Emulator/releases/latest)
 
 Module Android/LSPosed **expérimental et non officiel** permettant d’afficher une **icône satellite fictive** dans la barre d’état de certains appareils Samsung One UI, en utilisant les ressources graphiques déjà présentes dans Samsung SystemUI.
 
@@ -27,6 +29,8 @@ Module Android/LSPosed **expérimental et non officiel** permettant d’afficher
 - **Affichage à la demande** d’une icône satellite dans la barre d’état grâce à LSPosed et à un emplacement d’affichage distinct : `satellite_visual_demo`.
 - **Icône issue des ressources de Samsung SystemUI** lorsque les ressources natives sont disponibles : ce n’est pas une vraie connexion satellite.
 - **Activation/désactivation** depuis l’application.
+- **Tuile Satellite dans les réglages rapides One UI**. Un appui long ouvre le choix du style (Samsung, Verizon ou CHN), le curseur de niveau et le réglage « Afficher SAT aussi hors de Pointage ».
+- **Pointage Satellite** peut piloter le niveau pendant son utilisation sur Android 14 ou ultérieur. Le niveau choisi dans SATIconEmul’ revient quand on quitte Pointage.
 - **Quatre profils purement visuels** : satellite NTN connecté, SOS, T-Satellite/Starlink et recherche de satellite. Les profils sont des libellés de simulation, **pas des opérateurs ou services activés**.
 - **Niveau de signal graphique de 0 à 4** (les ressources disponibles peuvent regrouper plusieurs niveaux sous le même dessin).
 - **Bouton d’actualisation de SystemUI** et **diagnostic de la présence des ressources graphiques satellite**.
@@ -37,16 +41,16 @@ Module Android/LSPosed **expérimental et non officiel** permettant d’afficher
 
 - Téléphone **Samsung Galaxy** sous une version de **One UI compatible**.
 - **Accès root** et environnement **LSPosed fonctionnel**.
-- Module autorisé dans LSPosed pour le processus **System UI** : `com.android.systemui` **uniquement**.
+- Module autorisé dans LSPosed pour **System UI** (`com.android.systemui`). L’intégration facultative avec **Pointage Satellite** utilise aussi `fr.antoine.orbite`.
 - Android 10 (API 29) au minimum pour installer l’application. **Ce minimum ne garantit pas la compatibilité de SystemUI.**
 
 **État des tests :** l’icône a été observée sur un **Samsung Galaxy S23 (SM-S911U1)** avec un firmware Samsung modifié, après chargement du module. La compatibilité n’est **pas vérifiée** sur les autres modèles/versions de One UI, ni sur des téléphones non rootés.
 
 ### Télécharger / installer
 
-1. Ouvrir **[Releases](https://github.com/territoire-de-antoine-dev/Samsung-NTN-Icon-Emulator/releases/latest)** et télécharger le fichier `Samsung-SATIconEmul-v2.2.0.apk`.
+1. Télécharger l’APK joint à la [dernière release GitHub](https://github.com/territoire-de-antoine-dev/Samsung-SATellite-Icon-Emulator/releases/latest).
 2. Installer l’APK sur le téléphone. Si l’installation demande de remplacer une autre version signée avec une clé différente, **ne pas forcer** : lire la rubrique « Signatures » avant de désinstaller quoi que ce soit.
-3. Activer **Samsung SATIconEmul’** dans **LSPosed → Modules** ; sélectionner uniquement **System UI (`com.android.systemui`)**.
+3. Activer **Samsung SATIconEmul’** dans **LSPosed → Modules** et sélectionner **System UI**. Ajouter **Pointage Satellite** pour suivre son signal dans la barre d’état.
 4. Redémarrer le téléphone pour que LSPosed charge le module dans le nouveau processus SystemUI.
 5. Ouvrir l’application, activer l’icône satellite fictive, sélectionner un profil et un niveau graphique, puis toucher **ACTUALISER SYSTEMUI** si nécessaire.
 
@@ -67,7 +71,7 @@ Les journaux peuvent contenir des informations sur le téléphone ; **relire ava
 
 - Fonctionnement **expérimental** : la barre d’état de Samsung varie fortement selon le modèle et la version de One UI.
 - Les profils T-Satellite/Starlink/SOS ne fournissent **aucun service réel**, et le dessin de l’icône ne constitue **jamais une preuve de couverture satellite**.
-- Les versions distribuées par le workflow actuel sont des **APK de développement signées par la clé debug du runner GitHub Actions**. Cette clé peut changer entre deux compilations : **une mise à jour en place peut être refusée par Android**. Conserver une version fonctionnelle avant une nouvelle installation ; désinstaller efface les paramètres locaux. Pour publier des mises à jour compatibles, une clé de signature stable stockée de façon sécurisée est nécessaire.
+- L’APK distribué en 2.5.2 utilise une autre signature que la release publique 2.2.0. Pour passer de la 2.2.0 à la 2.5.2, noter ses réglages avant la désinstallation, puis réactiver le module dans LSPosed après installation. La désinstallation efface les préférences locales.
 - Le code ne demande pas les autorisations téléphone ni Internet. **Root/LSPosed restent des composants à haut niveau de privilège** : vérifier les sources et les APK avant installation.
 - L’icône du lanceur et les noms Samsung, Starlink, T-Satellite sont utilisés à des fins de description/identification ; **ce projet n’est affilié à aucune de ces entreprises**.
 
@@ -88,6 +92,8 @@ Le **code source** est distribué sous **licence MIT** (`LICENSE`). Cette licenc
 ### Features
 
 - **Toggle a fake satellite icon** inside Samsung’s status bar using LSPosed and a separate display slot (`satellite_visual_demo`).
+- **One UI Quick Settings tile**. Long-press Satellite to choose Samsung, Verizon or CHN artwork, adjust the visual level, or keep SAT visible outside Pointage.
+- **Pointage Satellite integration** on Android 14 or later follows the app’s signal while it is open and restores the selected level when you leave.
 - **Reuse native Samsung satellite drawables** when available rather than rendering a network connection state.
 - **Four display profiles**: NTN connected, SOS, T-Satellite/Starlink, and searching. These are **simulation labels only**.
 - **Graphic signal level 0–4**; native resources may show the same icon for adjacent levels.
@@ -99,16 +105,16 @@ Le **code source** est distribué sous **licence MIT** (`LICENSE`). Cette licenc
 
 - A **compatible Samsung Galaxy / One UI** build.
 - **Root** and a working **LSPosed** environment.
-- LSPosed module scope set to **System UI (`com.android.systemui`) only**.
+- LSPosed module enabled for **System UI** (`com.android.systemui`). The optional **Pointage Satellite** integration also uses `fr.antoine.orbite`.
 - Android 10/API 29 or later for installation. **That is not a guarantee of SystemUI compatibility.**
 
 **Tested visually:** an icon appeared on a **Samsung Galaxy S23 (SM-S911U1)** running a modified Samsung firmware. **Other models, software builds, and unrooted phones are untested/not guaranteed.**
 
 ### Download and installation
 
-1. Visit **[GitHub Releases](https://github.com/territoire-de-antoine-dev/Samsung-NTN-Icon-Emulator/releases/latest)** and download `Samsung-SATIconEmul-v2.2.0.apk`.
+1. Download the APK attached to the [latest GitHub release](https://github.com/territoire-de-antoine-dev/Samsung-SATellite-Icon-Emulator/releases/latest).
 2. Install the APK. **Do not force an uninstall** if Android rejects the update due to a different signature; see “Signing and limitations” first.
-3. In **LSPosed → Modules**, enable **Samsung SATIconEmul’** and select **System UI (`com.android.systemui`) only**.
+3. In **LSPosed → Modules**, enable **Samsung SATIconEmul’** and select **System UI**. Add **Pointage Satellite** to follow its signal in the status bar.
 4. Reboot so the new SystemUI process loads the module.
 5. Open the app, turn on the simulated icon, choose a display profile and level, and tap **REFRESH SYSTEMUI** if needed.
 
@@ -129,7 +135,7 @@ Review logs for private device information before posting publicly. Check your L
 
 - **Experimental compatibility**: Samsung status-bar internals differ across One UI versions and devices.
 - The indicator is **not real satellite coverage or SOS functionality**.
-- Current GitHub Actions builds are **debug-signed on the build runner**, so the signing certificate can change between runs. **In-place APK upgrades may fail**. Uninstalling removes app preferences. A securely stored, consistent release signing key is needed for reliable future updates.
+- Version 2.5.2 uses a different signing certificate from public release 2.2.0. When moving from 2.2.0, record your settings before uninstalling, then install the new version and enable the module again in LSPosed. Uninstalling clears local preferences.
 - The app does not request phone or Internet permissions. Root/LSPosed are powerful system modifications; review the source before installation.
 - **Not affiliated with or endorsed by Samsung, Starlink, T-Mobile, or any satellite or mobile network provider.**
 

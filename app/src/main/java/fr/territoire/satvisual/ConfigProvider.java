@@ -10,6 +10,11 @@ import android.os.Bundle;
 public final class ConfigProvider extends ContentProvider {
   @Override public boolean onCreate() { return true; }
   @Override public Bundle call(String method,String arg,Bundle extras) {
+    if ("tileDetail".equals(method) && getContext() != null && "com.android.systemui".equals(getCallingPackage())) {
+      Bundle result = new Bundle();
+      result.putParcelable("panel", DetailSettingReceiver.panel(getContext()));
+      return result;
+    }
     return "state".equals(method) && getContext()!=null
       ? VisualConfig.read(getContext()).toBundle() : Bundle.EMPTY;
   }

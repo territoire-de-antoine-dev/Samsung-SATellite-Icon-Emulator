@@ -60,16 +60,38 @@ public final class ModuleHook implements IXposedHookLoadPackage {
     private static boolean errorLogged;
     private static boolean injectionCauseLogged;
     private static boolean busy;
+    private static final String DATA_SLOT = "satellite_visual_data_demo";
+    private static final WeakHashMap<Object, Object> dataIcons = new WeakHashMap<>();
+    private static boolean pointageOpen;
     private static boolean injected;
     private static int lastRes;
+    private static int pointingLevel = -1;
     // Only ever remove/update a satellite icon installed by our own module.
     private static final WeakHashMap<Object, Object> ownedIcons = new WeakHashMap<>();
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
+        if (PointageSignal.PACKAGE.equals(lp.packageName) && lp.packageName.equals(lp.processName)) {
+            if (Build.VERSION.SDK_INT >= 34) PointageSignal.install(lp.classLoader);
+            return;
+        }
         // Do not hook screenshot and edge-lighting auxiliary processes.
         if (!"com.android.systemui".equals(lp.packageName)
             || !"com.android.systemui".equals(lp.processName)) return;
+        SamsungDetailSlider.install(lp.classLoader);
+        XposedBridge.hookAllConstructors(android.service.notification.StatusBarNotification.class,
+                new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        if (p.hasThrowable()) return;
+                        android.service.notification.StatusBarNotification entry =
+                                (android.service.notification.StatusBarNotification) p.thisObject;
+                        if (entry.getId() != 2 || !"com.android.phone".equals(entry.getPackageName())) return;
+                        android.app.Notification n = entry.getNotification();
+                        if (n == null || !"SIM".equals(n.getChannelId())) return;
+                        shortenVoicemailCarrier(n);
+                        if (n.publicVersion != null) shortenVoicemailCarrier(n.publicVersion);
+                    }
+                });
         String[] variants = {
             "com.android.systemui.statusbar.phone.ui.StatusBarIconControllerImpl",
             "com.android.systemui.statusbar.phone.StatusBarIconControllerImpl",
@@ -103,7 +125,7 @@ public final class ModuleHook implements IXposedHookLoadPackage {
                     @Override protected void beforeHookedMethod(MethodHookParam p) {
                         try {
                             if (!config.enabled || p.args == null || p.args.length < 2) return;
-                            if (SLOT.equals(String.valueOf(p.args[1]))) p.setResult(false);
+                            if (SLOT.equals(p.args[1]) || DATA_SLOT.equals(p.args[1])) p.setResult(false);
                         } catch (Throwable err) {
                             XposedBridge.log(TAG + "simplification check: " + err);
                         }
@@ -114,6 +136,14 @@ public final class ModuleHook implements IXposedHookLoadPackage {
             }
         }
         if (found == 0) XposedBridge.log(TAG + "NO_CONTROLLER_CLASS_FOUND: Samsung changed its SystemUI; need device logs.");
+    }
+
+    private static void shortenVoicemailCarrier(android.app.Notification notification) {
+        if (notification.extras == null) return;
+        CharSequence text = notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
+        if (android.text.TextUtils.equals(text, "Free｜Samsung SAT")) {
+            notification.extras.putCharSequence(android.app.Notification.EXTRA_TEXT, "Free");
+        }
     }
 
     private static void remember(Object controller) {
@@ -168,6 +198,20 @@ public final class ModuleHook implements IXposedHookLoadPackage {
             if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
             else ctx.registerReceiver(receiver, filter);
             registered = true;
+            BroadcastReceiver restart = new BroadcastReceiver() {
+                @Override public void onReceive(Context context, Intent intent) {
+                    if (!VisualConfig.RESTART.equals(intent.getAction()) || !isOrderedBroadcast()) return;
+                    setResultCode(android.app.Activity.RESULT_OK);
+                    scheduleOnMain(() -> android.os.Process.killProcess(android.os.Process.myPid()), 400);
+                }
+            };
+            IntentFilter restartFilter = new IntentFilter(VisualConfig.RESTART);
+            if (Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(restart, restartFilter, VisualConfig.RESTART_PERMISSION, null, Context.RECEIVER_EXPORTED);
+            } else {
+                ctx.registerReceiver(restart, restartFilter, VisualConfig.RESTART_PERMISSION, null);
+            }
+            if (Build.VERSION.SDK_INT >= 34) listenForPointage(ctx);
             XposedBridge.log(TAG + "settings listener ready");
             // Samsung sometimes registers our settings provider after SystemUI starts.
             scheduleOnMain(() -> {
@@ -180,6 +224,43 @@ public final class ModuleHook implements IXposedHookLoadPackage {
         } catch (Throwable err) {
             XposedBridge.log(TAG + "receiver registration failed: " + err);
         }
+    }
+
+    private static void listenForPointage(Context ctx) {
+        Handler main = new Handler(Looper.getMainLooper());
+        Runnable expire = () -> setPointingLevel(-1);
+        Runnable close = () -> setPointageOpen(false);
+        ctx.registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                if (!PointageSignal.PACKAGE.equals(getSentFromPackage())) return;
+                int level = intent.getIntExtra("displayLevel", -2);
+                long age = android.os.SystemClock.elapsedRealtime() - intent.getLongExtra("time", 0);
+                if (age < 0 || age >= 3500) return;
+                if (intent.hasExtra("foreground")) {
+                    boolean open = intent.getBooleanExtra("foreground", false);
+                    main.removeCallbacks(close);
+                    if (open) main.postDelayed(close, 3500 - age);
+                    setPointageOpen(open);
+                    return;
+                }
+                if (level < -1 || level > 4) return;
+                main.removeCallbacks(expire);
+                if (level >= 0) main.postDelayed(expire, 3500 - age);
+                setPointingLevel(level);
+            }
+        }, new IntentFilter(PointageSignal.ACTION), Context.RECEIVER_EXPORTED);
+    }
+
+    private static void setPointageOpen(boolean open) {
+        if (pointageOpen == open) return;
+        pointageOpen = open;
+        refresh();
+    }
+
+    private static void setPointingLevel(int level) {
+        if (level == pointingLevel) return;
+        pointingLevel = level;
+        refresh();
     }
 
     private static VisualConfig read(Context ctx) {
@@ -213,13 +294,16 @@ public final class ModuleHook implements IXposedHookLoadPackage {
             }
             init(ctx);
             if (!config.enabled) {
+                updateDataIcon(controller, ctx, false);
                 if (injected) {
                     removeIfOurs(controller);
                     XposedBridge.log(TAG + "demo icon switched off");
                 }
                 return;
             }
-            int res = findSamsungSatelliteResource(ctx, config.level, config.mode);
+            int res = findSamsungSatelliteResource(ctx,
+                    pointingLevel >= 0 ? pointingLevel : config.level,
+                    pointingLevel >= 0 ? 0 : config.mode, config.family);
             if (res == 0) {
                 XposedBridge.log(TAG + "NO_NATIVE_SATELLITE_DRAWABLE: no built-in Samsung satellite resource matched. Nothing drawn.");
                 return;
@@ -229,7 +313,7 @@ public final class ModuleHook implements IXposedHookLoadPackage {
                 // Samsung's three-argument setIcon updates an existing StatusBarIcon:
                 // it throws when the internal icon object has never been registered.
                 // Use a private visual slot; never overwrite the OS-owned "satellite" slot.
-                Object existing = getSatelliteHolder(controller);
+                Object existing = getHolder(controller, SLOT);
                 Object owned = ownedIcons.get(controller);
                 if (existing != null && existing != owned) {
                     logOnce("VISUAL_SLOT_CONFLICT: refusing to replace another holder");
@@ -246,11 +330,11 @@ public final class ModuleHook implements IXposedHookLoadPackage {
                         logOnce("NO_HOLDER_SETICON_METHOD: cannot initialize Samsung native satellite slot");
                         return;
                     }
-                    Object holder = createNativeIconHolder(holderSetter.getParameterTypes()[1], ctx, res);
+                    Object holder = createNativeIconHolder(holderSetter.getParameterTypes()[1], ctx, res, "Satellite simulé (affichage uniquement, aucune connexion)");
                     if (holder == null) return;
                     holderSetter.setAccessible(true);
                     holderSetter.invoke(controller, SLOT, holder);
-                    Object installed = getSatelliteHolder(controller);
+                    Object installed = getHolder(controller, SLOT);
                     if (installed != holder) {
                         logOnce("SATELLITE_HOLDER_NOT_REGISTERED: Samsung did not retain inserted holder");
                         return;
@@ -279,6 +363,7 @@ public final class ModuleHook implements IXposedHookLoadPackage {
                         + " level=" + config.level);
                 }
                 XposedHelpers.callMethod(controller, "setIconVisibility", SLOT, true);
+                updateDataIcon(controller, ctx, pointageOpen || config.alwaysShowSat);
             } catch (Throwable error) {
                 // InvocationTargetException hides the actual SystemUI exception.
                 // Print the root cause once, rather than only its wrapper type.
@@ -302,11 +387,36 @@ public final class ModuleHook implements IXposedHookLoadPackage {
         }
     }
 
+    private static void updateDataIcon(Object controller, Context ctx, boolean visible) {
+        try {
+            Object owned = dataIcons.get(controller);
+            if (owned == null && !visible) return;
+            Object existing = getHolder(controller, DATA_SLOT);
+            if (existing != null && existing != owned) return;
+            if (existing == null) {
+                dataIcons.remove(controller);
+                if (!visible) return;
+                int drawable = ctx.getResources().getIdentifier("ic_sat_mobiledata", "drawable", ctx.getPackageName());
+                Method setter = findHolderSetter(controller.getClass());
+                if (drawable == 0 || setter == null) return;
+                Object holder = createNativeIconHolder(setter.getParameterTypes()[1], ctx, drawable, "Données satellite simulées");
+                if (holder == null) return;
+                setter.setAccessible(true);
+                setter.invoke(controller, DATA_SLOT, holder);
+                if (getHolder(controller, DATA_SLOT) != holder) return;
+                dataIcons.put(controller, holder);
+            }
+            XposedHelpers.callMethod(controller, "setIconVisibility", DATA_SLOT, visible);
+        } catch (Throwable e) {
+            logOnce("Pointage data icon: " + e);
+        }
+    }
+
     private static void removeIfOurs(Object controller) {
         Object owned = ownedIcons.get(controller);
         if (owned == null) return;
         try {
-            if (getSatelliteHolder(controller) != owned) {
+            if (getHolder(controller, SLOT) != owned) {
                 ownedIcons.remove(controller);
                 injected = !ownedIcons.isEmpty();
                 XposedBridge.log(TAG + "SATELLITE_OWNERSHIP_CHANGED: avoiding removal");
@@ -425,7 +535,7 @@ public final class ModuleHook implements IXposedHookLoadPackage {
         }
     }
 
-    private static Object getSatelliteHolder(Object controller) throws Exception {
+    private static Object getHolder(Object controller, String slotName) throws Exception {
         Object iconList = null;
         for (Class<?> scan = controller.getClass(); scan != null; scan = scan.getSuperclass()) {
             try {
@@ -450,11 +560,11 @@ public final class ModuleHook implements IXposedHookLoadPackage {
             Method slotGetter = exactMethod(type, "getSlot", String.class);
             if (slotGetter == null)
                 throw new NoSuchMethodException("NO_SLOT_INSPECTION: getSlot(String) missing");
-            Object slot = slotGetter.invoke(iconList, SLOT);
+            Object slot = slotGetter.invoke(iconList, slotName);
             if (slot == null)
                 throw new IllegalStateException("NULL_SATELLITE_SLOT");
 
-            Object candidate = lookup.invoke(iconList, 0, SLOT);
+            Object candidate = lookup.invoke(iconList, 0, slotName);
             Method hasIcons = exactMethod(slot.getClass(), "hasIconsInSlot");
             if (hasIcons != null && Boolean.TRUE.equals(hasIcons.invoke(slot))
                 && candidate == null) {
@@ -479,18 +589,17 @@ public final class ModuleHook implements IXposedHookLoadPackage {
 
         // AOSP releases use the reverse signature; keep compatibility.
         lookup = exactMethod(type, "getIconHolder", String.class, int.class);
-        if (lookup != null) return lookup.invoke(iconList, SLOT, 0);
+        if (lookup != null) return lookup.invoke(iconList, slotName, 0);
 
         logOnce("NO_COMPATIBLE_ICON_LOOKUP: see ICON_LIST_METHOD signatures");
         throw new NoSuchMethodException("Unknown Samsung getIconHolder signature");
     }
 
-    private static Object createNativeIconHolder(Class<?> holderClass, Context ctx, int drawable) {
+    private static Object createNativeIconHolder(Class<?> holderClass, Context ctx, int drawable, String description) {
         try {
             Class<?> iconType = Class.forName("com.android.internal.statusbar.StatusBarIcon");
             Icon icon = Icon.createWithResource(ctx, drawable);
             Object stockIcon = null;
-            String description = "Satellite simulé (affichage uniquement, aucune connexion)";
             boolean anyConstructorMatched = false;
 
             // Recent Android builds have added Type and Shape to the constructor.
@@ -668,24 +777,30 @@ public final class ModuleHook implements IXposedHookLoadPackage {
         return null;
     }
 
-    private static int findSamsungSatelliteResource(Context ctx, int level, int mode) {
+    private static int findSamsungSatelliteResource(Context ctx, int level, int mode, int family) {
+        Resources res = ctx.getResources();
+        String owner = ctx.getPackageName();
+        if (family != 0) {
+            int id = res.getIdentifier(SatelliteFamily.drawable(family, mode == 3 ? 0 : level), "drawable", owner);
+            if (id != 0) return id;
+        }
         // Only load resources that actually ship with the user's firmware.
         // AOSP maps signal level 0=>_0, 1-2=>_1, 3-4=>_2.
         String strength = level == 0 ? "0" : level <= 2 ? "1" : "2";
         String[] names = mode == 3 ?
                 new String[]{
+                    "stat_sys_sos_satellite_null",
                     "ic_satellite_not_connected", "ic_satellite_searching",
                     "stat_sys_satellite_searching", "ic_satellite_connected_0"
                 } :
                 new String[]{
+                    SatelliteFamily.drawable(0, level),
                     "ic_satellite_connected_" + strength,
                     "stat_sys_satellite_connected_" + strength,
                     "stat_sys_satellite_" + strength,
                     "ic_satellite_connected", "stat_sys_satellite_connected",
                     "stat_sys_satellite", "ic_satellite"
                 };
-        Resources res = ctx.getResources();
-        String owner = ctx.getPackageName();
         for (String name : names) {
             int id = res.getIdentifier(name, "drawable", owner);
             if (id != 0) return id;

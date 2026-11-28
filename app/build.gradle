@@ -6,8 +6,8 @@ android {
     applicationId 'fr.territoire.satvisual'
     minSdk 29
     targetSdk 35
-    versionCode 14
-    versionName '2.2.0'
+    versionCode 23
+    versionName '2.5.2'
   }
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17

@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <string name="detail_signal">Signal level (0–4)</string>
+  <string name="tile_summary" translatable="false">%1$s · %2$d/4</string>
+  <string name="tile_label">Satellite</string>
+  <string name="tile_done">Done</string>
+  <string name="tile_add">Add Satellite to Quick Settings</string>
+  <string name="tile_already">Tile already added</string>
+  <string name="tile_add_failed">Could not add the tile. Use the Quick Settings editor.</string>
+  <string name="family_label">Satellite icon style</string>
+  <string name="always_sat">Show SAT outside Pointage too</string>
+  <string name="restart_systemui">Restart SystemUI</string>
+  <string name="restarting">Restarting SystemUI…</string>
+  <string name="restart_unavailable">Enable the module for System UI in LSPosed, then restart the phone once or allow root access for this button.</string>
   <string name="app_name">Samsung SATIconEmul’</string>
   <string name="xposed_description">Visual-only satellite status bar icon for Samsung One UI. No real satellite or emergency functionality.</string>
   <string name="title">SATELLITE NTN</string>

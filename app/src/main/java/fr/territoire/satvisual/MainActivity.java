@@ -10,7 +10,8 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
+import android.content.SharedPreferences;
+import android.app.StatusBarManager;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -18,8 +19,9 @@ import android.widget.TextView;
 /**
  * V2 native-icon controller. The phone's actual network/satellite status is never modified.
  */
-public final class MainActivity extends Activity {
-    private VisualConfig cfg;
+public final class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
+    private Switch toggle;
+    private Spinner modes;
     private TextView resourceInfo;
 
     private int dp(int p) { return (int)(p * getResources().getDisplayMetrics().density + .5f); }
@@ -37,23 +39,9 @@ public final class MainActivity extends Activity {
         container.addView(new View(this),new LinearLayout.LayoutParams(-1,dp(p)));
     }
 
-    private void broadcastChange() {
-        cfg.save(this);
-        Intent i = new Intent(VisualConfig.REFRESH);
-        i.setPackage("com.android.systemui");
-        // Send only non-sensitive display settings, so SystemUI needn't resolve
-        // the app's ContentProvider during early Android startup.
-        i.putExtra("enabled", cfg.enabled);
-        i.putExtra("mode", cfg.mode);
-        i.putExtra("level", cfg.level);
-        i.putExtra("offset", cfg.offset);
-        i.putExtra("tone", cfg.tone);
-        sendBroadcast(i);
-    }
-
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        cfg = VisualConfig.read(this);
+        VisualConfig cfg = VisualConfig.read(this);
         getWindow().setStatusBarColor(Color.rgb(11,20,34));
         getWindow().setNavigationBarColor(Color.rgb(11,20,34));
 
@@ -81,50 +69,54 @@ public final class MainActivity extends Activity {
         page.addView(warning);
         gap(page,25);
 
-        Switch toggle=new Switch(this);
+        toggle=new Switch(this);
         toggle.setText(R.string.toggle);
         toggle.setTextSize(16);
         toggle.setTextColor(Color.WHITE);
         toggle.setChecked(cfg.enabled);
         toggle.setOnCheckedChangeListener((v, enabled)->{
-            cfg.enabled=enabled;
-            broadcastChange();
+            VisualConfig latest = VisualConfig.read(this);
+            if (enabled == latest.enabled) return;
+            latest.enabled=enabled;
+            latest.apply(this);
         });
         page.addView(toggle);
 
+        gap(page,16);
+        page.addView(new SatelliteControls(this));
         gap(page,23);
         page.addView(label(getString(R.string.profile_label),15,true));
-        Spinner modes=new Spinner(this);
+        modes=new Spinner(this);
         String[] names = getResources().getStringArray(R.array.simulation_modes);
         modes.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));
         modes.setSelection(cfg.mode);
         modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> v,View item,int idx,long id) {
-                if (cfg.mode != idx) {cfg.mode=idx;broadcastChange();}
+                VisualConfig latest = VisualConfig.read(MainActivity.this);
+                if (latest.mode != idx && modes.getSelectedItemPosition() == idx) {
+                    latest.mode=idx;
+                    latest.apply(MainActivity.this);
+                }
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> v) {}
         });
         page.addView(modes);
         gap(page,16);
 
-        TextView strength=label(getString(R.string.level_label,cfg.level),15,true);
-        page.addView(strength);
-        SeekBar slider=new SeekBar(this);
-        slider.setMax(4); slider.setProgress(cfg.level);
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar b,int progress,boolean fromUser) {
-                if (fromUser) {cfg.level=progress; strength.setText(getString(R.string.level_label,progress)); broadcastChange();}
-            }
-            @Override public void onStartTrackingTouch(SeekBar b) {}
-            @Override public void onStopTrackingTouch(SeekBar b) {}
-        });
-        page.addView(slider);
-        gap(page,20);
-
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            Button addTile = new Button(this);
+            addTile.setText(R.string.tile_add);
+            addTile.setOnClickListener(v -> requestTile());
+            page.addView(addTile);
+        }
         Button apply=new Button(this);
         apply.setText(R.string.refresh);
-        apply.setOnClickListener(v->broadcastChange());
+        apply.setOnClickListener(v->VisualConfig.read(this).broadcast(this));
         page.addView(apply);
+        Button restart = new Button(this);
+        restart.setText(R.string.restart_systemui);
+        restart.setOnClickListener(v -> restartSystemUi(restart));
+        page.addView(restart);
         gap(page,12);
         resourceInfo=label("",13,false);
         resourceInfo.setTextColor(Color.rgb(164,207,236));
@@ -144,15 +136,93 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (cfg != null) broadcastChange();
+        VisualConfig.read(this).broadcast(this);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        VisualConfig.preferences(this).registerOnSharedPreferenceChangeListener(this);
+        onSharedPreferenceChanged(VisualConfig.preferences(this), null);
+    }
+
+    @Override protected void onStop() {
+        VisualConfig.preferences(this).unregisterOnSharedPreferenceChangeListener(this);
+        super.onStop();
+    }
+
+    @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
+        VisualConfig latest = VisualConfig.read(this);
+        toggle.setChecked(latest.enabled);
+        if (modes.getSelectedItemPosition() != latest.mode) modes.setSelection(latest.mode);
+        if (key == null || "family".equals(key)) inspectResources();
+    }
+
+    private void requestTile() {
+        StatusBarManager bar = getSystemService(StatusBarManager.class);
+        bar.requestAddTileService(new android.content.ComponentName(this, SatelliteTile.class),
+                getString(R.string.tile_label), android.graphics.drawable.Icon.createWithResource(this, R.drawable.qs_satellite),
+                getMainExecutor(), result -> {
+                    if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                        android.widget.Toast.makeText(this, R.string.tile_already, android.widget.Toast.LENGTH_SHORT).show();
+                    } else if (result != StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED
+                            && result != StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED) {
+                        android.widget.Toast.makeText(this, R.string.tile_add_failed, android.widget.Toast.LENGTH_LONG).show();
+                    }
+                });
+    }
+
+    private void restartSystemUi(Button button) {
+        button.setEnabled(false);
+        Intent request = new Intent(VisualConfig.RESTART).setPackage("com.android.systemui")
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+        sendOrderedBroadcast(request, null, new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context context, Intent intent) {
+                if (getResultCode() == RESULT_OK) {
+                    android.widget.Toast.makeText(MainActivity.this, R.string.restarting, android.widget.Toast.LENGTH_SHORT).show();
+                    button.postDelayed(() -> button.setEnabled(true), 2500);
+                    return;
+                }
+                // First upgrade: SystemUI can still have the older module loaded.
+                new Thread(() -> {
+                    boolean restarted = restartWithRoot();
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        button.setEnabled(true);
+                        android.widget.Toast.makeText(MainActivity.this, restarted ? R.string.restarting : R.string.restart_unavailable,
+                                android.widget.Toast.LENGTH_LONG).show();
+                    });
+                }, "SystemUI restart").start();
+            }
+        }, null, RESULT_CANCELED, null, null);
+    }
+
+    private static boolean restartWithRoot() {
+        Process process = null;
+        try {
+            // A single numeric PID is required. Never signal an entire process group.
+            String command = "p=$(pidof com.android.systemui) || exit 1; "
+                    + "case \"$p\" in ''|*[!0-9]*) exit 1;; esac; "
+                    + "[ \"$p\" -gt 1 ] && kill -TERM \"$p\"";
+            process = new ProcessBuilder("su", "-c", command).start();
+            return process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() == 0;
+        } catch (java.io.IOException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            if (process != null && process.isAlive()) process.destroyForcibly();
+        }
     }
 
     private void inspectResources() {
+        if (resourceInfo == null) return;
         try {
             Resources r=getPackageManager().getResourcesForApplication("com.android.systemui");
-            String[] ids={"ic_satellite_connected_0","ic_satellite_connected_1",
-                    "ic_satellite_connected_2","ic_satellite_not_connected",
-                    "stat_sys_satellite_connected","stat_sys_satellite"};
+            java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+            int family = VisualConfig.read(this).family;
+            for (int level = 0; level <= 4; level++) ids.add(SatelliteFamily.drawable(family, level));
+            ids.add("ic_sat_mobiledata");
             StringBuilder found=new StringBuilder();
             for(String name:ids) {
                 int id=r.getIdentifier(name,"drawable","com.android.systemui");

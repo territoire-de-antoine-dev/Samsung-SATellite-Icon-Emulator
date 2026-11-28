@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <string name="detail_signal">Puissance du signal (0–4)</string>
+  <string name="tile_label">Satellite</string>
+  <string name="tile_done">Terminé</string>
+  <string name="tile_add">Ajouter Satellite aux réglages rapides</string>
+  <string name="tile_already">La tuile est déjà ajoutée</string>
+  <string name="tile_add_failed">Utilise le crayon des réglages rapides pour ajouter la tuile.</string>
+  <string name="family_label">Style de l’icône satellite</string>
+  <string name="always_sat">Afficher SAT aussi hors de Pointage</string>
+  <string name="restart_systemui">Redémarrer SystemUI</string>
+  <string name="restarting">Redémarrage de SystemUI…</string>
+  <string name="restart_unavailable">Active le module pour System UI dans LSPosed, puis redémarre le téléphone une fois ou autorise l’accès root pour ce bouton.</string>
   <string name="app_name">Samsung SATIconEmul’</string>
   <string name="xposed_description">Icône satellite purement visuelle pour Samsung One UI. Aucune connexion satellite ni fonction de secours réelle.</string>
   <string name="title">SATELLITE NTN</string>
